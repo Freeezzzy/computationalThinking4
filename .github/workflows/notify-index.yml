@@ -1,0 +1,28 @@
+# Stoesst im Praesentations-Repo den Neubau des Chat-Index an, sobald ein
+# neuer Stand getaggt ist — der Chat soll den Code des Termins kennen.
+# Ob der Stand schon frei ist, entscheidet der Chat bei jeder Frage, nicht der Index.
+#
+# Einrichtung: Fine-grained PAT nur fuer fabian1606/pr-sentationInterfaceTechnolegies
+# mit „Contents: Read and write“ (das braucht repository_dispatch), hier als
+# Secret PRESENTATION_DISPATCH_TOKEN. Der Gegenpart ist dort
+# .github/workflows/rag-index.yml.
+name: Chat-Index anstossen
+
+on:
+  push:
+    tags: ['V_*']
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: repository_dispatch senden
+        env:
+          TOKEN: ${{ secrets.PRESENTATION_DISPATCH_TOKEN }}
+        run: |
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            https://api.github.com/repos/fabian1606/pr-sentationInterfaceTechnolegies/dispatches \
+            -d '{"event_type":"code-tag","client_payload":{"tag":"${{ github.ref_name }}"}}'
