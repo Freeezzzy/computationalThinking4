@@ -2,6 +2,8 @@
 -- Running it RESETS the database: every board and object is deleted.
 -- Run it in the Supabase SQL Editor, or ask Claude to run it through the Supabase MCP.
 
+drop table if exists board_members;
+drop table if exists profiles;
 drop table if exists objects;
 drop table if exists boards;
 
@@ -27,9 +29,25 @@ create table objects (
   created_at timestamptz not null default now()
 );
 
+-- Everyone who has logged in once. Supabase keeps the login itself in auth.users;
+-- this table holds what the app shows, and lets us find people by email.
+create table profiles (
+  id         uuid primary key references auth.users(id) on delete cascade,
+  email      text not null unique,
+  name       text not null,
+  avatar_url text
+);
+
+-- n:m: a board has many members, a user is member of many boards.
+create table board_members (
+  board_id text not null references boards(id) on delete cascade,
+  user_id  uuid not null references profiles(id) on delete cascade,
+  primary key (board_id, user_id)
+);
+
 -- Only the backend (with the secret key) may read and write. Without policies,
 -- the Data API gives nothing to anyone holding just the publishable key.
 alter table boards enable row level security;
 alter table objects enable row level security;
-
-insert into boards (id, name) values (gen_random_uuid()::text, 'Mein erstes Board');
+alter table profiles enable row level security;
+alter table board_members enable row level security;

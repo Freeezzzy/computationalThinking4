@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { Board } from '~/types/board'
-import { Pencil as PencilIcon, Plus as PlusIcon, Trash2 as TrashIcon } from '@lucide/vue'
+import { Pencil as PencilIcon, Plus as PlusIcon, Trash2 as TrashIcon, UserPlus as UserPlusIcon } from '@lucide/vue'
 
-// Overview of all boards: open, create, rename and delete them.
-const { boards, load, addBoard, renameBoard, removeBoard } = useBoards()
-await load()
+// Overview of the boards of whoever is logged in: open, create, rename, share and delete them.
+const { user, load: loadUser } = useAuth()
+const { boards, load, addBoard, renameBoard, removeBoard, addMember } = useBoards()
+await loadUser()
+if (user.value) await load()
 
 async function onAdd() {
   const name = window.prompt('Wie soll das Board heißen?', 'Neues Board')
@@ -14,6 +16,24 @@ async function onAdd() {
 function onRename(board: Board) {
   const name = window.prompt('Neuer Name', board.name)
   if (name && name !== board.name) renameBoard(board.id, name)
+}
+
+const ADD_MEMBER_ERRORS: Record<number, string> = {
+  404: 'Mit dieser Mail hat sich noch niemand angemeldet.',
+  409: 'Diese Person ist schon Mitglied.',
+}
+
+async function onShare(board: Board) {
+  const email = window.prompt(`Wen möchtest du zu „${board.name}“ hinzufügen? (E-Mail)`)
+  if (!email) return
+  try {
+    await addMember(board.id, email)
+  }
+  catch (error) {
+    const message = ADD_MEMBER_ERRORS[(error as { statusCode?: number }).statusCode ?? 0]
+    if (!message) throw error
+    window.alert(message)
+  }
 }
 
 // Deleting a board also deletes every object on it, so ask first.
@@ -28,35 +48,53 @@ function onRemove(board: Board) {
       <h1 class="text-2xl font-semibold">
         Boards
       </h1>
-      <Button @click="onAdd">
-        <PlusIcon />
-        Neues Board
-      </Button>
+      <div class="flex items-center gap-4">
+        <AuthStatus />
+        <Button v-if="user" @click="onAdd">
+          <PlusIcon />
+          Neues Board
+        </Button>
+      </div>
     </div>
 
-    <p v-if="!boards.length" class="text-muted-foreground">
-      Noch keine Boards – leg das erste an.
+    <p v-if="!user" class="text-muted-foreground">
+      Melde dich an, um deine Boards zu sehen.
     </p>
 
-    <ul class="flex flex-col gap-3">
-      <li
-        v-for="board in boards"
-        :key="board.id"
-        class="group relative rounded-xl border bg-white shadow-sm transition-shadow hover:shadow-md"
-      >
-        <NuxtLink :to="`/boards/${board.id}`" class="flex items-baseline gap-4 py-4 pl-5 pr-24">
-          <span class="truncate font-medium">{{ board.name }}</span>
-          <span class="shrink-0 text-sm text-muted-foreground">{{ new Date(board.createdAt).toLocaleDateString('de-DE') }}</span>
-        </NuxtLink>
-        <div class="absolute right-3 top-1/2 flex -translate-y-1/2 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-          <Button variant="ghost" size="icon-sm" aria-label="Rename board" @click="onRename(board)">
-            <PencilIcon />
-          </Button>
-          <Button variant="ghost" size="icon-sm" aria-label="Delete board" @click="onRemove(board)">
-            <TrashIcon />
-          </Button>
-        </div>
-      </li>
-    </ul>
+    <template v-else>
+      <p v-if="!boards.length" class="text-muted-foreground">
+        Noch keine Boards – leg das erste an.
+      </p>
+
+      <ul class="flex flex-col gap-3">
+        <li
+          v-for="board in boards"
+          :key="board.id"
+          class="group relative rounded-xl border bg-white shadow-sm transition-shadow hover:shadow-md"
+        >
+          <NuxtLink :to="`/boards/${board.id}`" class="flex items-center gap-4 py-4 pl-5 pr-32">
+            <span class="truncate font-medium">{{ board.name }}</span>
+            <span class="shrink-0 text-sm text-muted-foreground">{{ new Date(board.createdAt).toLocaleDateString('de-DE') }}</span>
+            <span class="ml-auto flex shrink-0 -space-x-2">
+              <template v-for="member in board.members" :key="member.id">
+                <img v-if="member.avatarUrl" referrerpolicy="no-referrer" :src="member.avatarUrl" :alt="member.name" :title="member.name" class="size-7 rounded-full ring-2 ring-white">
+                <span v-else :title="member.name" class="flex size-7 items-center justify-center rounded-full bg-muted text-xs ring-2 ring-white">{{ member.name[0] }}</span>
+              </template>
+            </span>
+          </NuxtLink>
+          <div class="absolute right-3 top-1/2 flex -translate-y-1/2 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+            <Button variant="ghost" size="icon-sm" aria-label="Add member" @click="onShare(board)">
+              <UserPlusIcon />
+            </Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Rename board" @click="onRename(board)">
+              <PencilIcon />
+            </Button>
+            <Button variant="ghost" size="icon-sm" aria-label="Delete board" @click="onRemove(board)">
+              <TrashIcon />
+            </Button>
+          </div>
+        </li>
+      </ul>
+    </template>
   </main>
 </template>

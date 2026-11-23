@@ -2,7 +2,9 @@ import { createClient } from '@supabase/supabase-js'
 
 // The backend treats objects as plain JSON; it only relies on every object having an id.
 export type BoardObject = { id: string } & Record<string, unknown>
-export type Board = { id: string; name: string; createdAt: string }
+export type Member = { id: string; name: string; avatarUrl?: string }
+export type Board = { id: string; name: string; createdAt: string; members: Member[] }
+export type Profile = Member & { email: string }
 
 // This module is the only place that knows about the database.
 // The secret key stays in the backend; it must never reach the browser.
@@ -12,7 +14,7 @@ const supabase = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SE
 const DUPLICATE_KEY = '23505'
 
 // Field names the frontend uses that are named differently in the tables.
-const COLUMNS: Record<string, string> = { fontSize: 'font_size', createdAt: 'created_at' }
+const COLUMNS: Record<string, string> = { fontSize: 'font_size', createdAt: 'created_at', avatarUrl: 'avatar_url' }
 const FIELDS = Object.fromEntries(Object.entries(COLUMNS).map(([field, column]) => [column, field]))
 
 function toRow(object: Record<string, unknown>) {
@@ -30,30 +32,65 @@ function fromObjectRow({ board_id, created_at, ...row }: Record<string, unknown>
   return fromRow(row) as BoardObject
 }
 
-export async function listBoards() {
-  const { data, error } = await supabase.from('boards').select().order('created_at', { ascending: false })
+// Every login updates the profile, so name and picture stay current.
+export async function saveProfile(profile: Profile) {
+  const { error } = await supabase.from('profiles').upsert(toRow(profile))
   if (error) throw new Error(error.message)
-  return data.map(row => fromRow(row) as Board)
+}
+
+export async function findProfileByEmail(email: string) {
+  const { data, error } = await supabase.from('profiles').select().eq('email', email).maybeSingle()
+  if (error) throw new Error(error.message)
+  return data ? (fromRow(data) as Profile) : undefined
+}
+
+// The members come along through board_members, the table between boards and profiles.
+const BOARD_WITH_MEMBERS = '*, members:profiles(id, name, avatar_url)'
+
+function toBoard({ members, ...row }: Record<string, unknown>) {
+  return { ...fromRow(row), members: (members as Record<string, unknown>[]).map(fromRow) } as Board
+}
+
+// Only the boards this user is a member of.
+export async function listBoards(userId: string) {
+  const { data: memberships, error } = await supabase.from('board_members').select('board_id').eq('user_id', userId)
+  if (error) throw new Error(error.message)
+  const { data, error: boardsError } = await supabase
+    .from('boards')
+    .select(BOARD_WITH_MEMBERS)
+    .in('id', memberships.map(membership => membership.board_id))
+    .order('created_at', { ascending: false })
+  if (boardsError) throw new Error(boardsError.message)
+  return data.map(toBoard)
 }
 
 export async function getBoard(id: string) {
-  const { data, error } = await supabase.from('boards').select().eq('id', id).maybeSingle()
+  const { data, error } = await supabase.from('boards').select(BOARD_WITH_MEMBERS).eq('id', id).maybeSingle()
   if (error) throw new Error(error.message)
-  return data ? (fromRow(data) as Board) : undefined
+  return data ? toBoard(data) : undefined
 }
 
-// Returns undefined if a board with this id already exists.
-export async function insertBoard(board: Pick<Board, 'id' | 'name'>) {
-  const { data, error } = await supabase.from('boards').insert(board).select().single()
+// Returns undefined if a board with this id already exists. Whoever creates it is its first member.
+export async function insertBoard(board: Pick<Board, 'id' | 'name'>, userId: string) {
+  const { error } = await supabase.from('boards').insert(board)
   if (error?.code === DUPLICATE_KEY) return undefined
   if (error) throw new Error(error.message)
-  return fromRow(data) as Board
+  await addMember(board.id, userId)
+  return getBoard(board.id)
+}
+
+// Returns false if the user already is a member.
+export async function addMember(boardId: string, userId: string) {
+  const { error } = await supabase.from('board_members').insert({ board_id: boardId, user_id: userId })
+  if (error?.code === DUPLICATE_KEY) return false
+  if (error) throw new Error(error.message)
+  return true
 }
 
 export async function renameBoard(id: string, name: string) {
-  const { data, error } = await supabase.from('boards').update({ name }).eq('id', id).select().maybeSingle()
+  const { data, error } = await supabase.from('boards').update({ name }).eq('id', id).select(BOARD_WITH_MEMBERS).maybeSingle()
   if (error) throw new Error(error.message)
-  return data ? (fromRow(data) as Board) : undefined
+  return data ? toBoard(data) : undefined
 }
 
 // The database deletes the objects on the board as well (on delete cascade).

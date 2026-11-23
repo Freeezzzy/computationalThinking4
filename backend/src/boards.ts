@@ -1,17 +1,37 @@
 import { Hono } from 'hono'
-import { deleteBoard, getBoard, insertBoard, insertObject, listBoards, listObjects, renameBoard } from './storage.js'
+import { currentUser } from './auth.js'
+import { addMember, deleteBoard, findProfileByEmail, getBoard, insertBoard, insertObject, listBoards, listObjects, renameBoard } from './storage.js'
 
 // REST routes for the boards and for the objects on one board.
 export const boards = new Hono()
 
-boards.get('/', async c => c.json(await listBoards()))
+// Only these two routes ask who is logged in, because they need to know whose boards it is.
+boards.get('/', async (c) => {
+  const user = await currentUser(c)
+  if (!user) return c.json({ error: 'Not logged in' }, 401)
+  return c.json(await listBoards(user.id))
+})
 
 boards.post('/', async (c) => {
+  const user = await currentUser(c)
+  if (!user) return c.json({ error: 'Not logged in' }, 401)
   const { id, name } = await c.req.json()
   if (typeof id !== 'string' || typeof name !== 'string') return c.json({ error: 'Board needs an id and a name' }, 400)
-  const board = await insertBoard({ id, name })
+  const board = await insertBoard({ id, name }, user.id)
   if (!board) return c.json({ error: 'A board with this id already exists' }, 409)
   return c.json(board, 201)
+})
+
+// Adds someone to a board by email. They must have logged in once, so we know them.
+boards.post('/:id/members', async (c) => {
+  const boardId = c.req.param('id')
+  const { email } = await c.req.json()
+  if (typeof email !== 'string') return c.json({ error: 'Member needs an email' }, 400)
+  if (!(await getBoard(boardId))) return c.json({ error: 'Board not found' }, 404)
+  const profile = await findProfileByEmail(email.trim().toLowerCase())
+  if (!profile) return c.json({ error: 'Nobody with this email has logged in yet' }, 404)
+  if (!(await addMember(boardId, profile.id))) return c.json({ error: 'Already a member' }, 409)
+  return c.json({ id: profile.id, name: profile.name, avatarUrl: profile.avatarUrl }, 201)
 })
 
 boards.get('/:id', async (c) => {
