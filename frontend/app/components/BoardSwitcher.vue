@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronDown, Pencil, Plus, Trash2 } from '@lucide/vue'
+import { ChevronDown, Pencil, Plus, Trash2, UserPlus } from '@lucide/vue'
 import type { Board } from '~/composables/useBoards'
 
 const { boards, currentBoardId, selectBoard, createBoard, renameBoard, deleteBoard } = useBoards()
@@ -9,9 +9,11 @@ const currentBoard = computed(() => boards.value.find(board => board.id === curr
 const menuOpen = ref(false)
 const nameDialogOpen = ref(false)
 const deleteDialogOpen = ref(false)
+const memberDialogOpen = ref(false)
 // The board being renamed, or null while a new board is being created.
 const renaming = ref<Board | null>(null)
 const deleting = ref<Board | null>(null)
+const sharing = ref<Board | null>(null)
 
 // Dialogs open once the menu has closed, so the two do not fight over keyboard focus.
 function closeMenuThen(open: () => void) {
@@ -40,6 +42,13 @@ function startDelete(board: Board) {
   })
 }
 
+function startAddMember(board: Board) {
+  closeMenuThen(() => {
+    sharing.value = board
+    memberDialogOpen.value = true
+  })
+}
+
 function onName(name: string) {
   if (renaming.value) renameBoard(renaming.value.id, name)
   else createBoard(name)
@@ -52,12 +61,17 @@ function onName(name: string) {
       <DropdownMenuTrigger as-child>
         <Button variant="outline" class="h-10 max-w-72 rounded-2xl bg-white px-4 shadow-xl">
           <span class="truncate">{{ currentBoard?.name }}</span>
+          <MemberAvatars v-if="currentBoard" :members="currentBoard.members" />
           <ChevronDown />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" class="w-64">
+      <DropdownMenuContent align="start" class="w-80">
         <DropdownMenuItem v-for="board in boards" :key="board.id" @select="selectBoard(board.id)">
           <span class="flex-1 truncate" :class="{ 'font-semibold': board.id === currentBoardId }">{{ board.name }}</span>
+          <MemberAvatars :members="board.members" />
+          <Button variant="ghost" size="icon-xs" :aria-label="`Add member to ${board.name}`" @click.stop="startAddMember(board)">
+            <UserPlus />
+          </Button>
           <Button variant="ghost" size="icon-xs" :aria-label="`Rename ${board.name}`" @click.stop="startRename(board)">
             <Pencil />
           </Button>
@@ -84,6 +98,11 @@ function onName(name: string) {
       v-model:open="deleteDialogOpen"
       :board-name="deleting?.name ?? ''"
       @confirm="deleteBoard(deleting!.id)"
+    />
+    <AddMemberDialog
+      v-model:open="memberDialogOpen"
+      :board-id="sharing?.id ?? ''"
+      :board-name="sharing?.name ?? ''"
     />
   </div>
 </template>

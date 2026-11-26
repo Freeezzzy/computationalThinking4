@@ -1,8 +1,10 @@
 import { useLocalStorage } from '@vueuse/core'
+import type { User } from './useUser'
 
 export interface Board {
   id: string
   name: string
+  members: User[]
 }
 
 export interface BoardView {
@@ -23,11 +25,12 @@ const views = useLocalStorage<Record<string, BoardView>>('board-views', {})
 // Every later request for that board waits for it.
 const creating = new Map<string, Promise<unknown>>()
 
-// The list of boards and which one is open. Like the objects, every change shows up
-// right away and is then sent to the backend.
+// The boards of the user who is logged in and which one is open. Like the objects, every change
+// shows up right away and is then sent to the backend. The login cookies go along with every request.
 export function useBoards() {
-  const api = $fetch.create({ baseURL: useRuntimeConfig().public.apiBase })
+  const api = $fetch.create({ baseURL: useRuntimeConfig().public.apiBase, credentials: 'include' })
   const boards = useState<Board[]>('boards', () => [])
+  const { user } = useUser()
 
   function whenCreated(boardId: string) {
     return creating.get(boardId)
@@ -49,11 +52,19 @@ export function useBoards() {
     currentBoardId.value = id
   }
 
+  // Whoever creates a board is its first member.
   function createBoard(name: string) {
     const board = { id: crypto.randomUUID(), name }
-    boards.value = [...boards.value, board]
+    boards.value = [...boards.value, { ...board, members: user.value ? [{ ...user.value }] : [] }]
     selectBoard(board.id)
     creating.set(board.id, api('/boards', { method: 'POST', body: board }).finally(() => creating.delete(board.id)))
+  }
+
+  // Unlike the other changes this waits for the backend, because only it knows who has this email.
+  async function addMember(boardId: string, email: string) {
+    await whenCreated(boardId)
+    const member = await api<User>(`/boards/${boardId}/members`, { method: 'POST', body: { email } })
+    boards.value = boards.value.map(board => (board.id === boardId ? { ...board, members: [...board.members, member] } : board))
   }
 
   function renameBoard(id: string, name: string) {
@@ -87,6 +98,7 @@ export function useBoards() {
     createBoard,
     renameBoard,
     deleteBoard,
+    addMember,
     whenCreated,
     getView,
     saveView,
