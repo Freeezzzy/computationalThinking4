@@ -31,6 +31,9 @@ env:
 
 jobs:
   publish:
+    # Nur im Dev-Repo. Die Datei wandert mit jedem Stand ins Public-Repo und in die Forks
+    # der Studierenden; dort fehlen die Secrets, und jeder Lauf schickt eine Fehler-Mail.
+    if: github.repository == 'fabian1606/computationalThinking4-dev'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
