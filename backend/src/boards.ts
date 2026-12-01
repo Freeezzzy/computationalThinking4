@@ -1,23 +1,22 @@
 import { Hono } from 'hono'
-import { currentUser } from './auth.js'
+import { type Env, requireBoardMember } from './middleware.js'
 import { addMember, deleteBoard, findProfileByEmail, getBoard, insertBoard, insertObject, listBoards, listObjects, renameBoard } from './storage.js'
 
 // REST routes for the boards and for the objects on one board.
-export const boards = new Hono()
+// Who is logged in is already checked in index.ts (requireLogin).
+export const boards = new Hono<Env>()
 
-// Only these two routes ask who is logged in, because they need to know whose boards it is.
+// Every route with a board id is only for members of that board.
+boards.use('/:id/*', requireBoardMember)
+
 boards.get('/', async (c) => {
-  const user = await currentUser(c)
-  if (!user) return c.json({ error: 'Not logged in' }, 401)
-  return c.json(await listBoards(user.id))
+  return c.json(await listBoards(c.get('user').id))
 })
 
 boards.post('/', async (c) => {
-  const user = await currentUser(c)
-  if (!user) return c.json({ error: 'Not logged in' }, 401)
   const { id, name } = await c.req.json()
   if (typeof id !== 'string' || typeof name !== 'string') return c.json({ error: 'Board needs an id and a name' }, 400)
-  const board = await insertBoard({ id, name }, user.id)
+  const board = await insertBoard({ id, name }, c.get('user').id)
   if (!board) return c.json({ error: 'A board with this id already exists' }, 409)
   return c.json(board, 201)
 })

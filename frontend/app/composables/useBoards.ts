@@ -11,7 +11,7 @@ export function useBoards() {
     boards.value = await api<Board[]>('/boards')
   }
 
-  // Returns undefined if the board does not exist.
+  // Returns undefined if the board does not exist, or this user is not a member.
   async function getBoard(id: string) {
     try {
       return await api<Board>(`/boards/${id}`)

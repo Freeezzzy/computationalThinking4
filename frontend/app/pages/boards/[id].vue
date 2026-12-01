@@ -56,7 +56,7 @@ function onEdit(object: BoardObject) {
 
 <template>
   <div v-if="!board" class="flex h-screen flex-col items-center justify-center gap-4">
-    <p>Dieses Board gibt es nicht.</p>
+    <p>Dieses Board gibt es nicht, oder du bist kein Mitglied.</p>
     <Button as-child variant="outline">
       <NuxtLink to="/">Zur Übersicht</NuxtLink>
     </Button>

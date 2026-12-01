@@ -5,7 +5,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { saveProfile } from './storage.js'
 
 const BACKEND_URL = 'http://localhost:3001'
-const FRONTEND_URL = 'http://localhost:3000'
+export const FRONTEND_URL = process.env.FRONTEND_URL ?? 'http://localhost:3000'
 
 // Supabase only does the OAuth part (talking to Google). Which cookies the browser
 // gets, and what is in them, is decided here.

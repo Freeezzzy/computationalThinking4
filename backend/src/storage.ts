@@ -126,3 +126,16 @@ export async function deleteObject(id: string) {
   if (error) throw new Error(error.message)
   return data.length > 0
 }
+
+export async function isMember(boardId: string, userId: string) {
+  const { data, error } = await supabase.from('board_members').select('board_id').eq('board_id', boardId).eq('user_id', userId).maybeSingle()
+  if (error) throw new Error(error.message)
+  return data !== null
+}
+
+// Returns undefined if the object does not exist.
+export async function findBoardIdOfObject(objectId: string) {
+  const { data, error } = await supabase.from('objects').select('board_id').eq('id', objectId).maybeSingle()
+  if (error) throw new Error(error.message)
+  return data ? (data.board_id as string) : undefined
+}
