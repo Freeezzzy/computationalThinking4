@@ -1,4 +1,5 @@
 import type { BoardObject, ObjectTemplate, Rect, StyleChanges, TextObject } from '~/types/canvas-object'
+import type { ObjectCommand } from '~/types/live'
 
 const TEXT_DEFAULTS = { text: '', fontSize: FONT_SIZES.M, bold: false }
 
@@ -11,29 +12,47 @@ const DEFAULTS: Record<BoardObject['type'], Rect & Partial<TextObject>> = {
 
 type ObjectChanges = Partial<Rect> & StyleChanges & { text?: string }
 
-// Changes are sent to the backend after a short pause, so dragging or typing
-// does not send one request per pixel or letter.
-const SAVE_DELAY = 300
-const pendingChanges = new Map<string, { changes: ObjectChanges; timer: ReturnType<typeof setTimeout> }>()
-
 // The board state is the single source of truth for which objects exist and what they look like.
 // Components only read it; every change goes through one of the functions below,
-// which update the state right away and then tell the backend.
+// which update the state right away and then send it as a command over the live connection.
+// The others get the same command and apply it the same way (apply).
 // credentials: the backend only lets members of the board in, so it needs the login cookies.
 export function useBoard() {
   const api = $fetch.create({ baseURL: useRuntimeConfig().public.apiBase, credentials: 'include' })
-  const boardId = useState<string | null>('boardId', () => null)
   const objects = useState<BoardObject[]>('objects', () => [])
+  const live = useLive()
+  const presence = usePresence()
 
-  // Opens a board: new objects are created on it from now on.
+  // Opens a board: the live connection first, then the objects as they are stored right now.
+  // Changes to objects are applied here, everything about who is there goes to usePresence.
   async function load(id: string) {
-    boardId.value = id
+    presence.clear()
+    await live.connect(id, message => (message.type === 'create' || message.type === 'update' || message.type === 'delete' ? apply(message) : presence.receive(message)))
     objects.value = await api<BoardObject[]>(`/boards/${id}/objects`)
   }
 
+  function close() {
+    live.disconnect()
+    presence.clear()
+  }
+
+  // Applies a command: my own changes and those of the others alike.
+  function apply(command: ObjectCommand) {
+    if (command.type === 'create') objects.value = [...objects.value, command.object]
+    if (command.type === 'update') {
+      objects.value = objects.value.map(object => (object.id === command.id ? ({ ...object, ...command.changes } as BoardObject) : object))
+    }
+    if (command.type === 'delete') objects.value = objects.value.filter(object => object.id !== command.id)
+  }
+
+  // A change made here: show it right away, then tell everyone else.
+  function change(command: ObjectCommand) {
+    apply(command)
+    live.send(command)
+  }
+
   function insert(object: BoardObject) {
-    objects.value = [...objects.value, object]
-    api(`/boards/${boardId.value}/objects`, { method: 'POST', body: object })
+    change({ type: 'create', object })
   }
 
   function addObject(template: ObjectTemplate, centerX: number, centerY: number) {
@@ -53,27 +72,13 @@ export function useBoard() {
   }
 
   function removeObject(id: string) {
-    clearTimeout(pendingChanges.get(id)?.timer)
-    pendingChanges.delete(id)
-    objects.value = objects.value.filter(object => object.id !== id)
-    api(`/objects/${id}`, { method: 'DELETE' })
+    change({ type: 'delete', id })
   }
 
+  // Every change is sent right away, also while dragging: the others should see it move.
+  // When to store it is up to the server.
   function updateObject(id: string, changes: ObjectChanges) {
-    objects.value = objects.value.map(object => (object.id === id ? ({ ...object, ...changes } as BoardObject) : object))
-    scheduleSave(id, changes)
-  }
-
-  // Collects the changes per object and sends them together once nothing changed for SAVE_DELAY.
-  function scheduleSave(id: string, changes: ObjectChanges) {
-    const pending = pendingChanges.get(id)
-    clearTimeout(pending?.timer)
-    const merged = { ...pending?.changes, ...changes }
-    const timer = setTimeout(() => {
-      pendingChanges.delete(id)
-      api(`/objects/${id}`, { method: 'PATCH', body: merged })
-    }, SAVE_DELAY)
-    pendingChanges.set(id, { changes: merged, timer })
+    change({ type: 'update', id, changes: changes as Partial<BoardObject> })
   }
 
   function moveObject(id: string, x: number, y: number) {
@@ -92,5 +97,5 @@ export function useBoard() {
     updateObject(id, changes)
   }
 
-  return { objects: readonly(objects), load, addObject, addCopy, removeObject, moveObject, resizeObject, updateText, updateStyle }
+  return { objects: readonly(objects), load, close, addObject, addCopy, removeObject, moveObject, resizeObject, updateText, updateStyle }
 }

@@ -21,3 +21,12 @@ export const COLOR_PALETTES: Partial<Record<string, Record<string, string>>> = {
 }
 
 export const FONT_SIZES = { S: 14, M: 18, L: 24, XL: 32 } as const
+
+// Pointer and avatar of the same window share a color. It is computed from the connection id,
+// so every window keeps its color without the server handing them out.
+const PRESENCE_COLORS = ['#e11d48', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2']
+
+export function presenceColor(connectionId: string) {
+  const sum = [...connectionId].reduce((total, char) => total + char.charCodeAt(0), 0)
+  return PRESENCE_COLORS[sum % PRESENCE_COLORS.length]
+}
