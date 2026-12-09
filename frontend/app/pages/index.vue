@@ -8,6 +8,14 @@ const { boards, load, addBoard, renameBoard, removeBoard, addMember } = useBoard
 await loadUser()
 if (user.value) await load()
 
+// Who is on which board changes all the time, so the list asks again every 10 seconds.
+const REFRESH_INTERVAL = 10_000
+let refreshTimer: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  if (user.value) refreshTimer = setInterval(load, REFRESH_INTERVAL)
+})
+onBeforeUnmount(() => clearInterval(refreshTimer))
+
 async function onAdd() {
   const name = window.prompt('Wie soll das Board heißen?', 'Neues Board')
   if (name) await navigateTo(`/boards/${await addBoard(name)}`)
@@ -76,10 +84,15 @@ function onRemove(board: Board) {
             <span class="truncate font-medium">{{ board.name }}</span>
             <span class="shrink-0 text-sm text-muted-foreground">{{ new Date(board.createdAt).toLocaleDateString('de-DE') }}</span>
             <span class="ml-auto flex shrink-0 -space-x-2">
-              <template v-for="member in board.members" :key="member.id">
-                <img v-if="member.avatarUrl" referrerpolicy="no-referrer" :src="member.avatarUrl" :alt="member.name" :title="member.name" class="size-7 rounded-full ring-2 ring-white">
-                <span v-else :title="member.name" class="flex size-7 items-center justify-center rounded-full bg-muted text-xs ring-2 ring-white">{{ member.name[0] }}</span>
-              </template>
+              <!-- A green ring: this member is on the board right now. -->
+              <MemberAvatar
+                v-for="member in board.members"
+                :key="member.id"
+                :member="member"
+                :title="board.online?.includes(member.id) ? `${member.name} ist gerade auf dem Board` : member.name"
+                class="size-7 ring-2"
+                :class="board.online?.includes(member.id) ? 'z-10 ring-green-600' : 'ring-white'"
+              />
             </span>
           </NuxtLink>
           <div class="absolute right-3 top-1/2 flex -translate-y-1/2 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">

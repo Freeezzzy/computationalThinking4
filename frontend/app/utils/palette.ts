@@ -21,3 +21,13 @@ export const COLOR_PALETTES: Partial<Record<string, Record<string, string>>> = {
 }
 
 export const FONT_SIZES = { S: 14, M: 18, L: 24, XL: 32 } as const
+
+// One color per person on the board, for their cursor, avatar ring and selection frame.
+// Dark enough that white names on them stay readable (contrast at least 4.5:1).
+const PEER_COLORS = ['#b91c1c', '#1d4ed8', '#15803d', '#7e22ce', '#c2410c', '#be185d', '#0f766e']
+
+// The same id always gets the same color, on every screen.
+export function peerColor(id: string) {
+  const hash = [...id].reduce((sum, char) => sum + char.charCodeAt(0), 0)
+  return PEER_COLORS[hash % PEER_COLORS.length]!
+}

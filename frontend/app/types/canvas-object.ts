@@ -57,3 +57,11 @@ export interface CanvasObjectEmits {
   text: [text: string]
   resize: [rect: Rect]
 }
+
+// One change to the objects of a board. It is applied locally and sent to everyone else on the board.
+export type Command =
+  | { type: 'create'; object: BoardObject }
+  | { type: 'update'; id: string; changes: ObjectChanges }
+  | { type: 'delete'; id: string }
+
+export type ObjectChanges = Partial<Rect> & StyleChanges & { text?: string }
