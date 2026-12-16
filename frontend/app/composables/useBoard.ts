@@ -1,4 +1,4 @@
-import type { BoardObject, ObjectTemplate, Rect, StyleChanges, TextObject } from '~/types/canvas-object'
+import type { BoardObject, ObjectTemplate, Rect, StickyNoteObject, StyleChanges, TextObject } from '~/types/canvas-object'
 import type { ObjectCommand } from '~/types/live'
 
 const TEXT_DEFAULTS = { text: '', fontSize: FONT_SIZES.M, bold: false }
@@ -97,5 +97,19 @@ export function useBoard() {
     updateObject(id, changes)
   }
 
-  return { objects: readonly(objects), load, close, addObject, addCopy, removeObject, moveObject, resizeObject, updateText, updateStyle }
+  // The summary lands as a new note one grid step right of its source. It appears right away
+  // with a placeholder, so everyone sees that something is coming; the text follows from the AI.
+  async function summarize(boardId: string, source: StickyNoteObject) {
+    const id = crypto.randomUUID()
+    insert({ ...source, id, x: source.x + source.width + GRID_SIZE, text: 'Fasse zusammen …' })
+    try {
+      const { summary } = await api<{ summary: string }>(`/boards/${boardId}/summarize`, { method: 'POST', body: { text: source.text } })
+      updateText(id, summary)
+    }
+    catch {
+      updateText(id, 'Zusammenfassen hat nicht geklappt. Lösch diesen Zettel und versuch es noch einmal.')
+    }
+  }
+
+  return { objects: readonly(objects), load, close, addObject, addCopy, removeObject, moveObject, resizeObject, updateText, updateStyle, summarize }
 }

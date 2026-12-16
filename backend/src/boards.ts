@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { summarize } from './ai.js'
 import { liveMembers } from './live.js'
 import { type Env, requireBoardMember } from './middleware.js'
 import { addMember, deleteBoard, findProfileByEmail, getBoard, insertBoard, listBoards, listObjects, renameBoard } from './storage.js'
@@ -61,4 +62,18 @@ boards.get('/:id/objects', async (c) => {
   const boardId = c.req.param('id')
   if (!(await getBoard(boardId))) return c.json({ error: 'Board not found' }, 404)
   return c.json(await listObjects(boardId))
+})
+
+// Summarizes the text of a sticky note. Under /:id/ like the rest, so only board members may use
+// the AI, and with it the credits of the key. The new note is placed by the frontend, as any other object.
+boards.post('/:id/summarize', async (c) => {
+  const { text } = await c.req.json()
+  if (typeof text !== 'string' || !text.trim()) return c.json({ error: 'Nothing to summarize' }, 400)
+  try {
+    return c.json({ summary: await summarize(text) })
+  }
+  catch (error) {
+    console.error('Summarizing failed:', error)
+    return c.json({ error: 'Summarizing failed' }, 502)
+  }
 })

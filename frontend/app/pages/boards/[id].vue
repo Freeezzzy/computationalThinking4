@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Component } from 'vue'
-import type { BoardObject, GestureMode, ObjectTemplate, Rect } from '~/types/canvas-object'
+import type { BoardObject, GestureMode, ObjectTemplate, Rect, StickyNoteObject } from '~/types/canvas-object'
 import type { Viewport } from '~/types/live'
 import { House as HouseIcon } from '@lucide/vue'
 import { CircleShape, PlainText, StickyNote } from '#components'
@@ -12,7 +12,7 @@ const VARIANTS: Record<BoardObject['type'], Component> = {
   'circle': CircleShape,
 }
 
-const { objects, load, close, addObject, resizeObject, updateText, updateStyle } = useBoard()
+const { objects, load, close, addObject, resizeObject, updateText, updateStyle, summarize } = useBoard()
 const { peers, followingId, sendCursor, hideCursor, sendViewport, sendSelection, follow } = usePresence()
 const board = await useBoards().getBoard(useRoute().params.id as string)
 if (board) await load(board.id)
@@ -45,7 +45,8 @@ const lockedIds = computed(() => new Set(Object.values(peers.value).map(peer => 
 function onGrab(object: BoardObject, event: PointerEvent, mode: GestureMode) {
   if (lockedIds.value.has(object.id)) return
   selectedId.value = object.id
-  if (editingId.value !== object.id) gesture.start(event, object, mode)
+  // Only the main button drags; the right one opens the context menu and should not move anything.
+  if (event.button === 0 && editingId.value !== object.id) gesture.start(event, object, mode)
 }
 
 // New objects appear in the middle of the visible area and open straight into editing if they have text.
@@ -116,6 +117,7 @@ function onEdit(object: BoardObject) {
         @edit-end="editingId = null"
         @text="(text: string) => updateText(object.id, text)"
         @resize="(rect: Rect) => resizeObject(object.id, rect)"
+        @summarize="summarize(board.id, object as StickyNoteObject)"
       />
       <RemoteSelections />
       <RemoteCursors :scale="scale" />
